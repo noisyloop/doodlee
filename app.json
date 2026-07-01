@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "doodlee",
+    "slug": "doodlee",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.noisyloop.doodlee"
+    },
+    "android": {
+      "package": "org.noisyloop.doodlee",
+      "permissions": [
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "doodlee needs access to your photos so you can draw over them."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "doodlee saves your drawings to your gallery.",
+          "savePhotosPermission": "doodlee saves your drawings to your gallery."
+        }
+      ]
+    ]
+  }
+}
