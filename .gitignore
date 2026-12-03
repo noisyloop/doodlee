@@ -26,3 +26,7 @@ expo-env.d.ts
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+
+# Expo prebuild output (generated from app.json)
+/android
+/ios

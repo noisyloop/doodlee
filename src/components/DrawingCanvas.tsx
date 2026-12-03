@@ -1,6 +1,6 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import {
   Canvas,
   Path,
@@ -9,6 +9,7 @@ import {
   useCanvasRef,
   type SkImage,
   type SkPath,
+  type SkPathBuilder,
 } from "@shopify/react-native-skia";
 
 export interface DrawingCanvasHandle {
@@ -32,36 +33,46 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(
   ({ image, strokeColor = "#111111", strokeWidth = 4 }, ref) => {
     const canvasRef = useCanvasRef();
     const [paths, setPaths] = useState<SkPath[]>([]);
-    const currentPath = useRef<SkPath | null>(null);
-    const [, forceRender] = useState(0);
+    // The in-progress stroke is built incrementally; `live` holds the latest
+    // immutable snapshot of it for rendering.
+    const building = useRef<SkPathBuilder | null>(null);
+    const [live, setLive] = useState<SkPath | null>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
 
     useImperativeHandle(ref, () => ({
       undo: () => setPaths((prev) => prev.slice(0, -1)),
-      clear: () => setPaths([]),
+      clear: () => {
+        building.current = null;
+        setLive(null);
+        setPaths([]);
+      },
       snapshot: () => canvasRef.current?.makeImageSnapshot() ?? null,
     }));
 
-    const pan = Gesture.Pan()
-      .runOnJS(true)
-      .onStart((e) => {
-        const path = Skia.Path.Make();
-        path.moveTo(e.x, e.y);
-        currentPath.current = path;
-        forceRender((n) => n + 1);
-      })
-      .onUpdate((e) => {
-        currentPath.current?.lineTo(e.x, e.y);
-        forceRender((n) => n + 1);
-      })
-      .onEnd(() => {
-        if (currentPath.current) {
-          const finished = currentPath.current;
+    const pan = usePanGesture({
+      runOnJS: true,
+      minDistance: 0,
+      maxPointers: 1,
+      onBegin: (e) => {
+        const builder = Skia.PathBuilder.Make().moveTo(e.x, e.y);
+        building.current = builder;
+        setLive(builder.build());
+      },
+      onUpdate: (e) => {
+        const builder = building.current;
+        if (!builder) return;
+        setLive(builder.lineTo(e.x, e.y).build());
+      },
+      onFinalize: () => {
+        const builder = building.current;
+        building.current = null;
+        setLive(null);
+        if (builder) {
+          const finished = builder.build();
           setPaths((prev) => [...prev, finished]);
-          currentPath.current = null;
-          forceRender((n) => n + 1);
         }
-      });
+      },
+    });
 
     // Fit the imported image into the canvas while preserving aspect ratio.
     let imageRect: { x: number; y: number; width: number; height: number } | undefined;
@@ -79,6 +90,14 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(
         height,
       };
     }
+
+    const stroke = {
+      color: strokeColor,
+      style: "stroke" as const,
+      strokeWidth,
+      strokeCap: "round" as const,
+      strokeJoin: "round" as const,
+    };
 
     return (
       <View
@@ -102,26 +121,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, Props>(
               />
             ) : null}
             {paths.map((p, i) => (
-              <Path
-                key={i}
-                path={p}
-                color={strokeColor}
-                style="stroke"
-                strokeWidth={strokeWidth}
-                strokeCap="round"
-                strokeJoin="round"
-              />
+              <Path key={i} path={p} {...stroke} />
             ))}
-            {currentPath.current ? (
-              <Path
-                path={currentPath.current}
-                color={strokeColor}
-                style="stroke"
-                strokeWidth={strokeWidth}
-                strokeCap="round"
-                strokeJoin="round"
-              />
-            ) : null}
+            {live ? <Path path={live} {...stroke} /> : null}
           </Canvas>
         </GestureDetector>
       </View>
